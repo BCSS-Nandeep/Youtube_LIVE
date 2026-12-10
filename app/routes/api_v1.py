@@ -9,7 +9,7 @@ from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, Security
-from fastapi.security import APIKeyHeader
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -27,6 +27,7 @@ ADDS_PER_HOUR = 20  # each addition costs a YouTube request
 ANY_FORM = "Channel link, @handle, name or UC... ID"
 
 _header = APIKeyHeader(name="X-API-Key", auto_error=False)
+_bearer = HTTPBearer(auto_error=False)  # how API gateways usually pass a key on
 _adds: dict[int, list[float]] = {}
 _adds_lock = threading.Lock()
 
@@ -39,7 +40,12 @@ def _client_for(request: Request, key: str | None) -> int | None:
             Client.key_hash == hash_key(key), Client.active.is_(True)))
 
 
-def require_client(request: Request, key: str | None = Security(_header)) -> int:
+def _sent_key(header: str | None = Security(_header),
+              bearer: HTTPAuthorizationCredentials | None = Security(_bearer)) -> str | None:
+    return header or (bearer.credentials if bearer else None)
+
+
+def require_client(request: Request, key: str | None = Depends(_sent_key)) -> int:
     """The client's database ID. Everything below is filtered by it."""
     client_id = _client_for(request, key)
     if client_id is None:
@@ -47,7 +53,7 @@ def require_client(request: Request, key: str | None = Security(_header)) -> int
     return client_id
 
 
-def key_visitor(request: Request, key: str | None = Security(_header)) -> tuple[int | None, bool]:
+def key_visitor(request: Request, key: str | None = Depends(_sent_key)) -> tuple[int | None, bool]:
     """For the health check: (client if the key is good, whether a key was sent). Never refuses."""
     try:
         return _client_for(request, key), bool(key)

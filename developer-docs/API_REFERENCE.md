@@ -2,7 +2,8 @@
 
 Base address: `https://YOUR-LIVE-SERVER/api/v1`
 
-Every request except the health check needs the header `X-API-Key: YOUR_API_KEY`. Answers are JSON.
+Every request except the health check needs the header `X-API-Key: YOUR_API_KEY`
+(`Authorization: Bearer YOUR_API_KEY` also works). Answers are JSON.
 Everything is limited to the channels in your own list.
 
 ## Endpoints

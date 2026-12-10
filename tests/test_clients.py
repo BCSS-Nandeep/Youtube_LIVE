@@ -284,3 +284,12 @@ def test_health_greets_and_reveals_only_your_own_account(app, fetcher, capsys):
         connection.exec_driver_sql("DROP TABLE channels")
     down = outside.get("/api/v1/health")
     assert down.status_code == 503 and down.json()["status"] == "down"
+
+
+def test_key_may_be_sent_as_a_bearer_token(app, fetcher, capsys):
+    key = make_client(app, fetcher, capsys, "gateway")["X-API-Key"]
+    api, bearer = browser(app, "203.0.113.5", "live.example.com"), {"Authorization": f"Bearer {key}"}
+    assert api.get("/api/v1/channels", headers=bearer).status_code == 200
+    assert api.get("/api/v1/health", headers=bearer).json()["client"]["name"] == "gateway"
+    assert api.get("/api/v1/channels", headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert api.get("/api/clients", headers=bearer).status_code != 200  # not an owner login
