@@ -96,7 +96,11 @@ def test_client(request: Request, x_test_client: int | None = Header(None)) -> i
     return x_test_client
 
 
-def _count_addition(client_id: int) -> None:
+def _count_addition(request: Request, client_id: int) -> None:
+    with request.app.state.db.session() as session:
+        # A client with no channel limit has no hourly limit either.
+        if session.scalar(select(Client.max_channels).where(Client.id == client_id)) == 0:
+            return
     now = time.monotonic()
     with _adds_lock:
         recent = [t for t in _adds.get(client_id, []) if now - t < 3600]
@@ -156,7 +160,7 @@ def _build(router: APIRouter, who, visitor) -> APIRouter:
     def add_channel(body: schemas.ApiChannelCreate, request: Request,
                     client_id: int | None = Depends(who)):
         if client_id is not None:
-            _count_addition(client_id)
+            _count_addition(request, client_id)
         try:
             channel = request.app.state.refresh_service.add_channel(body.url, client_id)
         except InvalidChannelURL as error:

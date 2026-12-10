@@ -293,3 +293,16 @@ def test_key_may_be_sent_as_a_bearer_token(app, fetcher, capsys):
     assert api.get("/api/v1/health", headers=bearer).json()["client"]["name"] == "gateway"
     assert api.get("/api/v1/channels", headers={"Authorization": "Bearer nope"}).status_code == 401
     assert api.get("/api/clients", headers=bearer).status_code != 200  # not an owner login
+
+
+def test_hourly_add_limit_skips_unlimited_clients(app, fetcher, capsys, monkeypatch):
+    monkeypatch.setattr("app.routes.api_v1.ADDS_PER_HOUR", 1)
+    monkeypatch.setattr("app.routes.api_v1._adds", {})  # counts outlive each test
+    api = browser(app, address="203.0.113.9", host="live.example")
+    for name, limit, channels, second in (("capped", "5", (FIRST, SECOND), 429),
+                                          ("open", "0", ("UC" + "3" * 22, "UC" + "4" * 22), 201)):
+        key = make_client(app, fetcher, capsys, name, "--limit", limit)
+        for channel, video, status in zip(channels, "ab", (201, second)):
+            show(fetcher, channel, video)
+            url = f"{name}-{video}"
+            assert api.post("/api/v1/channels", json={"url": "@" + url}, headers=key).status_code == status
