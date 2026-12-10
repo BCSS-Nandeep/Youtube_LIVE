@@ -1,12 +1,15 @@
 # LIVE API: Website integration guide
 
-This guide builds a "Live now" list on your website.
+This guide builds a "Live now" list on your website. First get your server address and API key,
+and add at least one channel, as the setup guide describes.
 
 ```
 Visitor's browser  ->  your server (holds the key)  ->  LIVE API
 ```
 
-Choose one server example (Python or PHP), then add the web page.
+1. Choose one server example, Python or PHP.
+2. Add the web page.
+3. Open your page and check that your live streams appear.
 
 ## Option A: Python server
 
@@ -154,8 +157,7 @@ Use YouTube's own player with the `video_id`:
 ```
 
 Some owners do not allow playback on other websites. Always offer a link to `url` as well.
-Embedded players and the use of YouTube content are subject to YouTube's Terms of Service. The API
-does not provide chat messages.
+Embedded players and the use of YouTube content are subject to YouTube's Terms of Service.
 
 ## Checklist before going live
 

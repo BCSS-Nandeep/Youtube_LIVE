@@ -3,7 +3,7 @@
   "info": {
     "title": "LIVE API",
     "version": "1.0.0",
-    "description": "Read-only access to the YouTube streams a LIVE server monitors."
+    "description": "Which YouTube streams are live, upcoming or ended on the channels in your own list. Send your key in the X-API-Key header."
   },
   "servers": [
     {
@@ -12,12 +12,49 @@
     }
   ],
   "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "LIVE API v1"
+        ],
+        "summary": "Health check",
+        "description": "No key needed, for uptime monitors. A key adds that client's own account only.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiHealth"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server cannot read its database.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      }
+    },
     "/api/v1/channels": {
       "get": {
         "tags": [
           "LIVE API v1"
         ],
-        "summary": "List monitored channels",
+        "summary": "List your channels",
         "operationId": "channels_api_v1_channels_get",
         "responses": {
           "200": {
@@ -43,9 +80,113 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "LIVE API v1"
+        ],
+        "summary": "Add a channel to your list",
+        "operationId": "add_channel_api_v1_channels_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiChannelCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiChannel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Channel limit reached.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such YouTube channel.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already in your list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many additions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "YouTube could not be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "The API is not enabled on this server.",
+            "description": "Adding is paused.",
             "content": {
               "application/json": {
                 "schema": {
@@ -62,12 +203,143 @@
         ]
       }
     },
+    "/api/v1/channels/info": {
+      "get": {
+        "tags": [
+          "LIVE API v1"
+        ],
+        "summary": "Get channel info",
+        "operationId": "channel_info_api_v1_channels_info_get",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "Channel link, @handle, name or UC... ID",
+              "title": "Channel"
+            },
+            "description": "Channel link, @handle, name or UC... ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiChannelInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Channel not in your list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/{channel_id}": {
+      "delete": {
+        "tags": [
+          "LIVE API v1"
+        ],
+        "summary": "Remove a channel from your list",
+        "operationId": "remove_channel_api_v1_channels__channel_id__delete",
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Channel not in your list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/streams": {
       "get": {
         "tags": [
           "LIVE API v1"
         ],
-        "summary": "List streams",
+        "summary": "List your streams",
         "operationId": "streams_api_v1_streams_get",
         "security": [
           {
@@ -98,23 +370,23 @@
             }
           },
           {
-            "name": "channel_id",
+            "name": "channel",
             "in": "query",
             "required": false,
             "schema": {
               "anyOf": [
                 {
                   "type": "string",
-                  "maxLength": 32
+                  "maxLength": 500
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "UC... ID",
-              "title": "Channel Id"
+              "description": "Channel link, @handle, name or UC... ID",
+              "title": "Channel"
             },
-            "description": "UC... ID"
+            "description": "Channel link, @handle, name or UC... ID"
           },
           {
             "name": "limit",
@@ -163,16 +435,6 @@
           },
           "401": {
             "description": "Missing or invalid API key.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The API is not enabled on this server.",
             "content": {
               "application/json": {
                 "schema": {
@@ -238,16 +500,6 @@
               }
             }
           },
-          "503": {
-            "description": "The API is not enabled on this server.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Stream not found.",
             "content": {
@@ -264,6 +516,36 @@
   },
   "components": {
     "schemas": {
+      "ApiAccount": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "channels_used": {
+            "type": "integer",
+            "title": "Channels Used"
+          },
+          "max_channels": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Channels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "channels_used",
+          "max_channels"
+        ],
+        "title": "ApiAccount"
+      },
       "ApiChannel": {
         "properties": {
           "channel_id": {
@@ -311,6 +593,156 @@
           "last_checked"
         ],
         "title": "ApiChannel"
+      },
+      "ApiChannelCreate": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Url",
+            "description": "Channel URL, @handle or UC... ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "ApiChannelCreate"
+      },
+      "ApiChannelInfo": {
+        "properties": {
+          "channel_id": {
+            "type": "string",
+            "title": "Channel Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "last_checked": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Checked"
+          },
+          "subscriber_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subscriber Text"
+          },
+          "live_count": {
+            "type": "integer",
+            "title": "Live Count"
+          },
+          "upcoming_count": {
+            "type": "integer",
+            "title": "Upcoming Count"
+          },
+          "ended_count": {
+            "type": "integer",
+            "title": "Ended Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "channel_id",
+          "name",
+          "url",
+          "thumbnail",
+          "last_checked",
+          "subscriber_text",
+          "live_count",
+          "upcoming_count",
+          "ended_count"
+        ],
+        "title": "ApiChannelInfo",
+        "description": "One channel with figures from the streams held for it."
+      },
+      "ApiHealth": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "client": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApiAccount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "database": {
+            "type": "string",
+            "title": "Database"
+          },
+          "youtube": {
+            "type": "string",
+            "title": "Youtube"
+          },
+          "last_check": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Check"
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "client",
+          "status",
+          "database",
+          "youtube",
+          "last_check",
+          "time"
+        ],
+        "title": "ApiHealth"
       },
       "ApiPage": {
         "properties": {

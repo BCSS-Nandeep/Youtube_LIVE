@@ -21,3 +21,11 @@ def _sidebar(request: Request) -> dict:
 templates = Jinja2Templates(directory=APP_DIR / "templates", context_processors=[_sidebar])
 templates.env.filters["isoz"] = iso_z
 templates.env.filters["elapsed"] = elapsed
+
+
+def asset(path: str) -> str:
+    """Address of a static file that changes when the file does."""
+    return f"/static/{path}?v={int((APP_DIR / 'static' / path).stat().st_mtime)}"
+
+
+templates.env.globals["asset"] = asset

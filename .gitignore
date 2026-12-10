@@ -1,22 +1,56 @@
-# Secrets
+# Secrets: passwords, server keys and client API keys must never be committed
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*credentials*
+*secrets*
+*api-keys*
 
-# SQLite data stays on the server
+# SQLite data and its backups stay on the server
 data/
 *.db
 *.db-*
 *.sqlite
 *.sqlite3
+*.bak
 
 # Python
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Logs and process files
+logs/
+*.log
+*.pid
+nohup.out
+
+# Documentation downloaded from the API Docs tab (the sources are in developer-docs/)
+LIVE-API-docs*.zip
+LIVE-API*.postman_collection.json
 
 # Editors and system files
 .DS_Store
+Thumbs.db
+*.swp
+*~
+~$*
 .vscode/
 .idea/
+.claude/settings.local.json

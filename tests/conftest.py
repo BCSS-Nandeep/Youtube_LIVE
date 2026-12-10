@@ -6,6 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import config
 from app.config import Settings
@@ -48,14 +49,15 @@ def ended(video_id):
                   [("THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT", "48:22")])
 
 
-def channel_html(items, selected="streams", name="Test Channel", as_json_tag=False):
+def channel_html(items, selected="streams", name="Test Channel", as_json_tag=False,
+                 channel_id=CHANNEL_ID):
     tabs = [{"tabRenderer": {
         "title": title, "selected": path == selected,
         "endpoint": {"commandMetadata": {"webCommandMetadata": {"url": f"/@test/{path}"}}},
         "content": {"richGridRenderer": {"contents": items}} if path == selected else {},
     }} for title, path in (("Home", "featured"), ("Live", "streams"))]
     data = {
-        "metadata": {"channelMetadataRenderer": {"externalId": CHANNEL_ID, "title": name}},
+        "metadata": {"channelMetadataRenderer": {"externalId": channel_id, "title": name}},
         "contents": {"twoColumnBrowseResultsRenderer": {"tabs": tabs}},
     }
     if as_json_tag:
@@ -112,6 +114,11 @@ class FakeFetcher:
 
     def blocked_seconds(self):
         return 0
+
+
+def browser(app, address="127.0.0.1", host="localhost"):
+    """A test client that looks like a browser on the given computer."""
+    return TestClient(app, base_url=f"http://{host}", client=(address, 50000))
 
 
 @pytest.fixture

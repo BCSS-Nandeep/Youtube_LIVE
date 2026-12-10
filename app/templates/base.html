@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Dashboard{% endblock %} · LIVE</title>
-  <link rel="stylesheet" href="/static/css/style.css">
-  <script src="/static/js/app.js" defer></script>
+  <link rel="stylesheet" href="{{ asset('css/style.css') }}">
+  <script src="{{ asset('js/app.js') }}" defer></script>
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <aside class="sidebar">
@@ -16,6 +16,8 @@
       <a href="/live" class="{{ 'active' if page == 'live' }}">{{ ui.icon("radio") }} <span class="nav-label">Live Now</span>
         <span id="nav-live" data-region class="nav-count">{% if nav_live %}<b>{{ nav_live }}</b>{% endif %}</span></a>
       <a href="/channels" class="{{ 'active' if page == 'channels' }}">{{ ui.icon("channels") }} <span class="nav-label">Channels</span></a>
+      <a href="/clients" class="{{ 'active' if page == 'clients' }}">{{ ui.icon("users") }} <span class="nav-label">Clients</span></a>
+      <a href="/developers" class="{{ 'active' if page == 'developers' }}">{{ ui.icon("code") }} <span class="nav-label">API Docs</span></a>
     </nav>
   </aside>
   <div class="content">

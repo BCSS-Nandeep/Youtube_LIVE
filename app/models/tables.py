@@ -23,6 +23,8 @@ class Channel(Base):
     last_status: Mapped[str | None] = mapped_column(String(16))
     last_message: Mapped[str | None] = mapped_column(Text)
     has_more: Mapped[bool] = mapped_column(Boolean, default=False)
+    # True when only API clients follow it, so it goes when the last of them removes it.
+    client_only: Mapped[bool | None] = mapped_column(Boolean)
 
     streams: Mapped[list["Stream"]] = relationship(
         back_populates="channel", cascade="all, delete-orphan", passive_deletes=True
@@ -72,3 +74,23 @@ class RefreshHistory(Base):
     status: Mapped[str] = mapped_column(String(16))
     message: Mapped[str | None] = mapped_column(Text)
     streams_found: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Client(Base):
+    """An outside user of /api/v1. Only a hash of the API key is stored."""
+    __tablename__ = "clients"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    max_channels: Mapped[int] = mapped_column(Integer, default=10)  # 0 means no limit
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ClientChannel(Base):
+    """Which channels a client may see. A channel followed by several is stored once."""
+    __tablename__ = "client_channels"
+
+    client_id: Mapped[int] = mapped_column(ForeignKey("clients.id", ondelete="CASCADE"), primary_key=True)
+    channel_pk: Mapped[int] = mapped_column(ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True)

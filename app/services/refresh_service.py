@@ -5,11 +5,12 @@ import threading
 import time
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.config import Settings
 from app.database import Database
-from app.models import Channel, RefreshHistory, Stream
+from app.logs import KEEP_DAYS
+from app.models import Channel, Client, ClientChannel, RefreshHistory, Stream
 from app.services import channel_resolver, stream_classifier as classifier
 from app.services.stream_extractor import (ChannelPage, VideoDetails, parse_channel_page,
                                            parse_watch_page)
@@ -19,7 +20,7 @@ from app.utils.timeutil import relative_age_seconds, utcnow
 log = logging.getLogger("live.refresh")
 
 SCHEDULER_TICK = 15
-HISTORY_PER_CHANNEL = 50
+HISTORY_AGE = timedelta(days=KEEP_DAYS)
 ENDED_CACHE = timedelta(minutes=10)
 WATCH_COOLDOWN = 30 * 60
 
@@ -36,6 +37,10 @@ class TooSoon(Exception):
     pass
 
 
+class LimitReached(Exception):
+    pass
+
+
 class RefreshService:
     def __init__(self, database: Database, fetcher: PageFetcher, settings: Settings):
         self.db = database
@@ -48,23 +53,96 @@ class RefreshService:
 
     # ---- adding ---------------------------------------------------------
 
-    def add_channel(self, raw_url: str) -> Channel:
+    def add_channel(self, raw_url: str, client_id: int | None = None) -> Channel:
+        """Monitor a channel for the owner, or add it to one API client's list."""
         path = channel_resolver.channel_path(raw_url)
+        if client_id is not None:
+            self._check_limit(client_id)  # before spending a YouTube request
         page = parse_channel_page(self.fetcher.get(channel_resolver.streams_url(path)))
         with self._write_lock:
             with self.db.session() as session:
-                if session.scalar(select(Channel).where(Channel.channel_id == page.channel_id)):
-                    raise DuplicateChannel(f"{page.name} is already being monitored.")
-                channel = Channel(channel_id=page.channel_id, name=page.name,
-                                  url=channel_resolver.channel_url(path),
-                                  thumbnail=page.thumbnail)
-                session.add(channel)
+                if client_id is not None:
+                    self._check_limit(client_id)
+                channel = session.scalar(select(Channel).where(Channel.channel_id == page.channel_id))
+                created = channel is None
+                if created:
+                    channel = Channel(channel_id=page.channel_id, name=page.name,
+                                      url=channel_resolver.channel_url(path),
+                                      thumbnail=page.thumbnail, client_only=client_id is not None)
+                    session.add(channel)
+                    session.flush()
+                elif client_id is None:
+                    if not channel.client_only:
+                        raise DuplicateChannel(f"{page.name} is already being monitored.")
+                    channel.client_only = False
+                if client_id is not None:
+                    if session.get(ClientChannel, (client_id, channel.id)):
+                        raise DuplicateChannel(f"{page.name} is already in your list.")
+                    session.add(ClientChannel(client_id=client_id, channel_pk=channel.id))
                 session.commit()
                 channel_pk = channel.id
-            # Store what the listing says now; exact times follow in the background.
-            self._store(channel_pk, page, detail_budget=0, started=utcnow())
+            if created:
+                # Store what the listing says now; exact times follow in the background.
+                self._store(channel_pk, page, detail_budget=0, started=utcnow())
         with self.db.session() as session:
             return session.get(Channel, channel_pk)
+
+    def _check_limit(self, client_id: int) -> None:
+        with self.db.session() as session:
+            client = session.get(Client, client_id)
+            if not client:  # deleted while the request was waiting
+                raise LimitReached("This client no longer exists.")
+            limit = client.max_channels
+            used = session.scalar(select(func.count()).select_from(ClientChannel)
+                                  .where(ClientChannel.client_id == client_id))
+        if limit and used >= limit:
+            raise LimitReached(f"Your limit of {limit} channels is reached.")
+
+    def remove_client_channel(self, client_id: int, channel_id: str) -> bool:
+        """Take a channel off one client's list. Other users of it are not affected."""
+        with self._write_lock:
+            with self.db.session() as session:
+                channel = session.scalar(select(Channel).where(Channel.channel_id == channel_id))
+                link = channel and session.get(ClientChannel, (client_id, channel.id))
+                if not link:
+                    return False
+                session.delete(link)
+                session.flush()
+                if channel.client_only and not session.scalar(
+                        select(ClientChannel).where(ClientChannel.channel_pk == channel.id).limit(1)):
+                    session.delete(channel)
+                session.commit()
+                return True
+
+    def delete_channel(self, channel_id: str) -> bool:
+        """Stop monitoring a channel altogether, for the owner and every client."""
+        with self._write_lock:
+            with self.db.session() as session:
+                channel = session.scalar(select(Channel).where(Channel.channel_id == channel_id))
+                if not channel:
+                    return False
+                session.delete(channel)
+                session.commit()
+                return True
+
+    def delete_client(self, client_id: int) -> bool:
+        """Delete a client, and the channels that nobody else follows."""
+        with self._write_lock:
+            with self.db.session() as session:
+                client = session.get(Client, client_id)
+                if not client:
+                    return False
+                followed = list(session.scalars(select(ClientChannel.channel_pk)
+                                                .where(ClientChannel.client_id == client_id)))
+                session.delete(client)
+                session.flush()  # the database removes the client's links
+                for channel_pk in followed:
+                    channel = session.get(Channel, channel_pk)
+                    if channel.client_only and not session.scalar(select(ClientChannel).where(
+                            ClientChannel.channel_pk == channel_pk).limit(1)):
+                        session.delete(channel)
+                session.commit()
+                return True
 
     # ---- refreshing -----------------------------------------------------
 
@@ -211,8 +289,8 @@ class RefreshService:
                                  status=status, message=message, streams_found=found)
         session.add(history)
         old = session.scalars(
-            select(RefreshHistory).where(RefreshHistory.channel_pk == channel_pk)
-            .order_by(RefreshHistory.id.desc()).offset(HISTORY_PER_CHANNEL))
+            select(RefreshHistory).where(RefreshHistory.channel_pk == channel_pk,
+                                         RefreshHistory.started_at < utcnow() - HISTORY_AGE))
         for row in old:
             session.delete(row)
         return history

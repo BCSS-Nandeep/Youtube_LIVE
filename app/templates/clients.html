@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Clients{% endblock %}
+{% block heading %}Clients{% endblock %}
+{% block status %}
+<button type="button" class="btn btn-primary" data-client-action="new">{{ ui.icon("plus") }} Add client</button>
+{% endblock %}
+{% block main %}
+<div class="stats stats-3">
+  <div class="stat"><span>Clients</span><strong>{{ clients | length }}</strong></div>
+  <div class="stat"><span>Active</span><strong>{{ clients | selectattr("0.active") | list | length }}</strong></div>
+  <div class="stat"><span>Channels shared with clients</span><strong>{{ shared }}</strong></div>
+</div>
+
+{% if not clients %}
+<div class="empty">
+  <p>No clients yet. Each client gets an API key and sees only their own channels.</p>
+  <button type="button" class="btn btn-primary" data-client-action="new">{{ ui.icon("plus") }} Add your first client</button>
+</div>
+{% else %}
+<div class="client-list">
+  <div class="client-row client-header" aria-hidden="true">
+    <span>Client</span><span>Status</span><span>Channels used</span><span>Added</span><span></span>
+  </div>
+  {% for client, channels in clients %}
+  <section class="client" id="client-{{ client.id }}" data-client="{{ client.id }}" data-name="{{ client.name }}"
+           data-limit="{{ client.max_channels or '' }}" data-active="{{ 'true' if client.active else 'false' }}">
+    <div class="client-row">
+      <div class="client-name">
+        <span class="initial">{{ client.name[:1] | upper }}</span>
+        <strong title="{{ client.name }}">{{ client.name }}</strong>
+      </div>
+      <div><span class="pill {{ 'on' if client.active else 'off' }}">{{ "Active" if client.active else "Paused" }}</span></div>
+      <div class="usage">
+        {% if client.max_channels %}
+        <span>{{ channels | length }} of {{ client.max_channels }}</span>
+        <progress value="{{ channels | length }}" max="{{ client.max_channels }}"></progress>
+        {% else %}
+        <span>{{ channels | length }} · Unlimited</span>
+        {% endif %}
+      </div>
+      <div class="muted added">{{ ui.when(client.created_at) }}</div>
+      <div class="client-tools">
+        <button type="button" class="btn" data-client-action="channels" aria-expanded="false">{{ ui.icon("channels") }} Channels</button>
+        <details class="popup">
+          <summary class="btn" aria-label="More actions for {{ client.name }}" title="More actions">{{ ui.icon("more") }}</summary>
+          <div class="popup-menu">
+            <button type="button" data-client-action="edit">{{ ui.icon("edit") }} Edit name and limit</button>
+            <button type="button" data-client-action="key">{{ ui.icon("key") }} Create new key</button>
+            <button type="button" data-client-action="toggle">{{ ui.icon("pause" if client.active else "play") }} {{ "Pause access" if client.active else "Resume access" }}</button>
+            <button type="button" class="danger" data-client-action="delete">{{ ui.icon("trash") }} Delete client</button>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="client-panel" hidden>
+      {% if channels %}
+      <ul class="chips">
+        {% for c in channels %}
+        <li>
+          {% if c.thumbnail %}<img src="{{ c.thumbnail }}" alt="" referrerpolicy="no-referrer">{% endif %}
+          <span title="{{ c.name }}">{{ c.name }}</span>
+          <button type="button" class="icon-btn danger" data-client-action="unassign" data-channel="{{ c.channel_id }}"
+                  data-channel-name="{{ c.name }}" title="Remove" aria-label="Remove {{ c.name }}">{{ ui.icon("close") }}</button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">No channels yet. Add one here, or the client can add their own with their key.</p>
+      {% endif %}
+      <form class="client-assign">
+        <input type="text" name="url" required maxlength="500" autocomplete="off" aria-label="Channel for {{ client.name }}" placeholder="Paste a channel link or @handle">
+        <button class="btn btn-primary" type="submit">{{ ui.icon("plus") }} Add channel</button>
+      </form>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+
+<dialog id="client-dialog">
+  <form id="client-form">
+    <h2 data-form-title>Add client</h2>
+    <label>Client name
+      <input type="text" name="name" required maxlength="100" autocomplete="off" placeholder="For example: Acme Media">
+    </label>
+    <label>Most channels they can follow
+      <input type="number" name="max_channels" value="10" min="1" max="100" placeholder="Empty = unlimited">
+      <small class="muted">Leave empty for unlimited.</small>
+    </label>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-dialog-close>Cancel</button>
+      <button type="submit" class="btn btn-primary" data-form-submit>Create client</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="key-dialog">
+  <h2>API key for <span data-key-name></span></h2>
+  <p class="muted">Copy it now and send it to them privately. It cannot be shown again.</p>
+  <textarea readonly rows="2" aria-label="API key" data-key-value></textarea>
+  <div class="dialog-actions">
+    <button type="button" class="btn" data-key-close>Done</button>
+    <button type="button" class="btn btn-primary" data-key-copy>Copy key</button>
+  </div>
+</dialog>
+<script src="{{ asset('js/clients.js') }}" defer></script>
+{% endblock %}

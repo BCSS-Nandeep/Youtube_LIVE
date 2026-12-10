@@ -1,3 +1,3 @@
-from app.models.tables import Channel, RefreshHistory, Stream
+from app.models.tables import Channel, Client, ClientChannel, RefreshHistory, Stream
 
-__all__ = ["Channel", "Stream", "RefreshHistory"]
+__all__ = ["Channel", "Client", "ClientChannel", "RefreshHistory", "Stream"]

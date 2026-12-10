@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}API Docs{% endblock %}
+{% block body_class %}workbench{% endblock %}
+{% block topbar %}{% endblock %}
+{% block main %}
+{% set groups = [("Server", endpoints | selectattr("group", "equalto", "Server") | list),
+                 ("Channels", endpoints | selectattr("group", "equalto", "Channels") | list),
+                 ("Streams", endpoints | selectattr("group", "equalto", "Streams") | list)] %}
+<div class="wb">
+  <aside class="wb-side">
+    <div class="wb-title">
+      <h1>API Docs</h1>
+      <details class="popup">
+        <summary class="btn">{{ ui.icon("download") }} Download</summary>
+        <div class="popup-menu">
+          <a href="/developers/download/docx" download>Word document (.docx)</a>
+          <a href="/developers/download/markdown" download>Markdown (.md)</a>
+          <a href="/developers/download/postman" download>Postman collection</a>
+          <a href="/developers/download/openapi" download>OpenAPI (.json)</a>
+          <a href="/developers/download/zip" download>Everything (.zip)</a>
+        </div>
+      </details>
+    </div>
+    <label class="run-as">Run as
+      <select id="run-as">
+        <option value="">Admin (all data)</option>
+        {% for c in clients %}<option value="{{ c.id }}">Client: {{ c.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <input type="search" id="endpoint-search" placeholder="Search endpoints" aria-label="Search endpoints" autocomplete="off">
+    <nav aria-label="Endpoints">
+      <button type="button" class="wb-item" data-open="overview" data-label="Getting started">{{ ui.icon("info") }} Getting started</button>
+      {% for name, items in groups %}
+      <details open>
+        <summary>{{ name }} <small>{{ items | length }}</small></summary>
+        {% for e in items %}
+        <button type="button" class="wb-item" data-open="{{ e.id }}" data-label="{{ e.title }}" data-method="{{ e.method }}" data-search="{{ (e.method ~ ' ' ~ e.path ~ ' ' ~ e.title) | lower }}">
+          <b class="verb {{ e.method | lower }}">{{ "DEL" if e.method == "DELETE" else e.method }}</b> <span>{{ e.title }}</span>
+        </button>
+        {% endfor %}
+      </details>
+      {% endfor %}
+    </nav>
+  </aside>
+
+  <div class="wb-main">
+    <div class="wb-tabs" role="tablist" aria-label="Open requests"></div>
+
+    <section class="wb-page wb-overview" data-page="overview" hidden>
+      <h2>Getting started</h2>
+      <p>The API tells a client's website or app which YouTube streams are live, upcoming or ended on the channels they choose.</p>
+      <h3>Base URL</h3>
+      <pre><code data-base></code></pre>
+      <h3>Authentication</h3>
+      <p>Clients send their key in this header with every request. Each key sees only its own channels.</p>
+      <pre><code>X-API-Key: YOUR_API_KEY</code></pre>
+      <h3>Testing here</h3>
+      <ol>
+        <li>Pick an endpoint on the left and click <b>Send</b>. No key is needed here.</li>
+        <li>To see exactly what a client sees, choose them under <b>Run as</b>.</li>
+      </ol>
+      <h3>Giving it to a client</h3>
+      <ol>
+        <li>Create them on the <a href="/clients">Clients</a> tab and copy their key.</li>
+        <li>Send them the key and the documents from <b>Download</b>.</li>
+      </ol>
+    </section>
+
+    {% for e in endpoints %}
+    {% set fields = e.params | rejectattr("in", "equalto", "body") | list %}
+    {% set body = e.params | selectattr("in", "equalto", "body") | list %}
+    <section class="wb-page wb-request" data-page="{{ e.id }}" data-method="{{ e.method }}" data-path="{{ e.path }}" hidden>
+      <form class="url-bar" novalidate>
+        <b class="verb {{ e.method | lower }}">{{ e.method }}</b>
+        <input type="text" class="url" readonly aria-label="Request address">
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+
+      <div class="sub-tabs" role="tablist">
+        <button type="button" role="tab" data-pane="params">Params</button>
+        <button type="button" role="tab" data-pane="headers">Headers</button>
+        <button type="button" role="tab" data-pane="body">Body</button>
+        <button type="button" role="tab" data-pane="code">Code</button>
+        <button type="button" role="tab" data-pane="docs">Docs</button>
+      </div>
+
+      <div class="pane" data-panel-name="params">
+        {% if fields %}
+        <table class="grid">
+          <thead><tr><th>Key</th><th>Value</th><th>Description</th></tr></thead>
+          <tbody>
+            {% for p in fields %}
+            <tr>
+              <td><code>{{ p.name }}</code>{% if p.required %}<em title="Required">*</em>{% endif %}<small>{{ p["in"] }}</small></td>
+              <td>
+                {% if p.options %}
+                <select name="{{ p.name }}" data-in="{{ p['in'] }}" aria-label="{{ p.name }}">
+                  <option value="">Any</option>
+                  {% for option in p.options %}<option>{{ option }}</option>{% endfor %}
+                </select>
+                {% else %}
+                <input type="text" name="{{ p.name }}" data-in="{{ p['in'] }}" aria-label="{{ p.name }}" {{ "required" if p.required }} value="{{ '' if p.name == 'channel' else p.example }}" placeholder="{{ p.example if p.name == 'channel' and p.example else 'Required' if p.required else 'Optional' }}" autocomplete="off" spellcheck="false">
+                {% endif %}
+              </td>
+              <td>{{ p.text }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}<p class="muted">This request has no parameters.</p>{% endif %}
+      </div>
+
+      <div class="pane" data-panel-name="headers" hidden>
+        <table class="grid">
+          <thead><tr><th>Key</th><th>Value</th><th></th></tr></thead>
+          <tbody class="header-rows">
+            <tr><td><code>X-API-Key</code></td><td class="muted">Clients send their key. Not needed here.</td><td></td></tr>
+            {% if body %}<tr><td><code>Content-Type</code></td><td class="muted">application/json</td><td></td></tr>{% endif %}
+          </tbody>
+        </table>
+        <button type="button" class="link-btn" data-add-header>+ Add header</button>
+      </div>
+
+      <div class="pane" data-panel-name="body" hidden>
+        {% if body %}
+        <p class="muted">JSON</p>
+        <textarea class="body" rows="5" spellcheck="false" aria-label="Request body">{
+{% for p in body %}  "{{ p.name }}": "{{ p.example }}"{{ "," if not loop.last }}
+{% endfor %}}</textarea>
+        {% else %}<p class="muted">This request has no body.</p>{% endif %}
+      </div>
+
+      <div class="pane" data-panel-name="code" hidden>
+        <div class="pane-head">
+          <div class="chips-tabs">
+            {% for id, label in [("curl", "cURL"), ("python", "Python"), ("js", "JavaScript"), ("php", "PHP")] %}
+            <button type="button" data-lang="{{ id }}">{{ label }}</button>
+            {% endfor %}
+          </div>
+          <button type="button" class="btn" data-copy="snippet">Copy</button>
+        </div>
+        <pre class="dark"><code class="snippet"></code></pre>
+      </div>
+
+      <div class="pane" data-panel-name="docs" hidden>
+        <h3>{{ e.title }}</h3>
+        <p>{{ e.text }}</p>
+        <h3>Example response · {{ e.code }}</h3>
+        <pre><code>{{ e.example | tojson(indent=2) if e.example is not none else "(no content)" }}</code></pre>
+        <h3>Errors</h3>
+        <table class="grid">
+          {% for code, meaning in e.errors %}<tr><td><code>{{ code }}</code></td><td>{{ meaning }}</td></tr>{% endfor %}
+        </table>
+      </div>
+
+      <div class="response">
+        <div class="response-head">
+          <strong>Response</strong>
+          <span class="status-code"></span>
+          <span class="muted took"></span>
+          <span class="muted size"></span>
+          <div class="chips-tabs" hidden>
+            <button type="button" data-view-response="body">Body</button>
+            <button type="button" data-view-response="head">Headers</button>
+            <button type="button" data-copy="live">Copy</button>
+          </div>
+        </div>
+        <p class="response-empty">Click <b>Send</b> to see the response.</p>
+        <pre class="dark" hidden><code class="live"></code></pre>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+<script src="{{ asset('js/developers.js') }}" defer></script>
+{% endblock %}

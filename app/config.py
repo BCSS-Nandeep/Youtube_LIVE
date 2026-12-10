@@ -27,7 +27,8 @@ class Settings:
     manual_refresh_cooldown: int
     user_agent: str
     live_update_interval: int = 60
-    api_keys: tuple[str, ...] = ()
+    admin_password: str = ""
+    log_dir: Path | None = None  # None: log to the terminal only
 
 
 def load_settings() -> Settings:
@@ -35,8 +36,9 @@ def load_settings() -> Settings:
     return Settings(
         database_url=f"sqlite:///{BASE_DIR / 'data' / 'live.db'}",
         refresh_interval=_int("REFRESH_INTERVAL_SECONDS", 180, minimum=120),
-        api_keys=tuple(k.strip() for k in os.getenv("API_KEYS", "").split(",") if k.strip()),
+        admin_password=os.getenv("ADMIN_PASSWORD", "").strip(),
         background_refresh=True,
+        log_dir=BASE_DIR / "logs",
         request_delay=2,
         request_timeout=20,
         max_detail_requests=5,

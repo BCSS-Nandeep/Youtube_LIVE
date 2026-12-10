@@ -1,134 +1,213 @@
 # LIVE – YouTube Live Monitor
 
-One FastAPI service that tracks the live, upcoming and ended streams of YouTube channels,
-with a monitoring page showing the official player and live chat. No YouTube Data API,
-API keys, OAuth or extraction libraries.
+Track the live, upcoming and ended streams of the YouTube channels you care about, watch them on
+one screen, and share that data with your own clients through an API.
 
-## Run
+It is a single Python application. It reads publicly accessible YouTube pages: no YouTube Data
+API, API keys, Google OAuth, yt-dlp or paid scraping services.
+
+**To install and run it, follow [SETUP.md](SETUP.md).** The short version:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://localhost:8000, paste channel URLs, and add them. **Live Now** (`/live`) shows every
-running stream across your channels. To run the tests: `pip install -r requirements-dev.txt`,
-then `python -m pytest`.
+Then open http://localhost:8000.
 
-Settings are optional; see `.env.example`.
+## Contents
 
-## Production
+- [What it does](#what-it-does)
+- [Screens](#screens)
+- [Adding channels](#adding-channels)
+- [How updating works](#how-updating-works)
+- [API for clients](#api-for-clients)
+- [Security](#security)
+- [Where the data comes from](#where-the-data-comes-from)
+- [Limitations](#limitations)
+- [Technology and project layout](#technology-and-project-layout)
 
-**The app has no login. Do not put it on the internet as it is.** Anyone who can reach it can add
-and delete channels.
+## What it does
 
-- Bind to this machine (`uvicorn app.main:app --host 127.0.0.1 --port 8000`) and put a reverse
-  proxy in front that provides HTTPS and a password. Pass the original `Host` header through, as
-  the chat embed uses it. The proxy password also covers `/docs`.
-- Run **one** process (no `--workers`). The scheduler, request spacing and caches live in memory,
-  so extra processes would multiply the requests sent to YouTube.
-- Install `requirements.txt` only. Versions are minimums; run `pip freeze` on a tested install to
-  pin them.
-- Back up `data/live.db`.
-- YouTube challenges server and cloud addresses more readily than home connections, so expect
-  more bot checks than during development.
+- Follows any number of channels and sorts their streams into **Live**, **Upcoming** and **Ended**.
+- Shows title, thumbnail, viewers, views, likes and start times when YouTube publishes them.
+  Missing values are left empty, never invented.
+- Plays a stream with YouTube's official player and live chat on one screen, with Top chat,
+  Live chat and a side-by-side Split view.
+- Refreshes in the background.
+- Gives each client an API key and a separate channel list. Clients cannot see each other's data.
 
-## Live updating
+## Screens
 
-- An open stream page updates itself. YouTube is re-checked at most once per
-  60 seconds per watched video, however many tabs are open.
-- Channel lists refresh in the background every `REFRESH_INTERVAL_SECONDS` (180), and open
-  list pages pick the changes up within 30 seconds.
+| Screen | Address | Use it to |
+|---|---|---|
+| Dashboard | `/` | Add channels and browse all streams |
+| Live Now | `/live` | See every stream broadcasting now |
+| Channels | `/channels` | Refresh or remove channels |
+| Stream | `/live/<video id>` | Watch the video and chat |
+| Clients | `/clients` | Create clients, keys and channel limits |
+| API Docs | `/developers` | Try each endpoint and download client documents |
 
-This is near real time, not instant: YouTube offers these public pages no push feed.
+These screens are for you, the owner. Clients use only the API.
 
-## Public API (for other apps and plugins)
+## Adding channels
 
-Read-only, versioned, and off until you set `API_KEYS`. Send the key as `X-API-Key`.
+Accepted forms:
 
-| Route | Returns |
+| Form | Example |
 |---|---|
-| `GET /api/v1/channels` | Monitored channels |
-| `GET /api/v1/streams?status=LIVE&channel_id=UC…&limit=50&offset=0` | Paged streams |
-| `GET /api/v1/streams/{video_id}` | One stream |
+| Handle link | `https://www.youtube.com/@TV9TeluguLive` |
+| Handle | `@TV9TeluguLive` |
+| Channel ID or link | `UC…`, `youtube.com/channel/UC…` |
+| Older links | `youtube.com/c/name`, `youtube.com/user/name` |
+| Plain name | `Sky News` |
 
-It serves stored data only, so API clients cannot make this server request YouTube more often.
-Likes and total views are filled in when a stream's video page has been fetched, else `null`.
+A plain name works only if it matches the handle ("Sky News" is tried as `@SkyNews`). It is not a
+search, because YouTube's `robots.txt` disallows `/results`. Check that the right channel was added.
 
-Before offering it to other people:
+## How updating works
 
-- The other `/api/...` routes, including add and delete, have **no authentication**. Expose only
-  `/api/v1/` through a reverse proxy with HTTPS.
-- There is no per-key rate limit, usage metering or webhooks yet.
-- Redistributing data scraped from YouTube is a much bigger terms-of-service risk than personal
-  use.
+| What | How often |
+|---|---|
+| Channel stream lists, status, viewers | Every `REFRESH_INTERVAL_SECONDS` (default 180) |
+| An open stream page | At most once per 60 seconds per video, however many tabs are open |
+| Open list pages | Pick up stored changes within 30 seconds |
+| Views, likes and exact times | Read about once per stream status, so they are not kept current |
 
-## Accepted channel input
+This is near real time, not instant. YouTube offers these public pages no push feed.
 
-`youtube.com/@handle`, `youtube.com/channel/UC…`, `youtube.com/c/name`,
-`youtube.com/user/name`, a bare `@handle`, or a bare channel ID.
+Requests to YouTube are spaced two seconds apart across the whole app. Because of that, a very
+large number of channels makes each refresh round take longer than the interval. Roughly 60–90
+channels is the estimated comfortable size at 3 minutes; this has not been tested.
 
-A plain name also works if it matches the handle: "Sky News" is tried as `@SkyNews`. It is not a
-search (`/results` is disallowed by YouTube's `robots.txt`), so check the matched channel.
+## API for clients
+
+Base address: `/api/v1`. Send the key in the `X-API-Key` header.
+
+| Method and path | Does |
+|---|---|
+| `GET /health` | Server status and a greeting. The key is optional. |
+| `GET /channels` | The client's channels |
+| `GET /channels/info?channel=` | One channel, by link, handle, ID or name |
+| `POST /channels` | Follow a channel |
+| `DELETE /channels/{channel}` | Stop following a channel |
+| `GET /streams` | Streams, filtered by status or channel |
+| `GET /streams/{video_id}` | One stream |
+
+```bash
+curl -H "X-API-Key: THEIR_KEY" "https://your-server/api/v1/streams?status=live"
+```
+
+Full instructions for clients are in [developer-docs/](developer-docs/). Send them those files
+(or use **API Docs → Download**) together with their key.
+
+**Managing clients.** Use the **Clients** tab, or the terminal:
+
+```bash
+python -m app.clients add "Client name" --limit 10   # prints the key once; 0 = unlimited
+python -m app.clients assign "Client name" @handle   # optional; they can also add their own
+python -m app.clients list
+python -m app.clients disable "Client name"          # also: enable, new-key, limit, unassign
+```
+
+**How sharing works.**
+
+- A channel followed by several clients is stored and checked only once.
+- A client removing a channel removes it from their own list only.
+- Deleting a channel on your screens removes it for every client.
+- Adding channels is limited to 20 per hour per client. There is no other rate limit, usage
+  metering or webhooks.
+
+## Security
+
+- Set `ADMIN_PASSWORD` before going online. Without it, your screens answer only to the computer
+  running the app.
+- Use HTTPS. Keys and the password travel in request headers.
+- Only a fingerprint (hash) of each API key is stored. A lost key cannot be recovered; issue a
+  new one.
+- The app never bypasses CAPTCHAs, sign-in walls or other YouTube protections. When blocked, it
+  pauses and keeps showing stored data.
+- `.env`, the database and key files are excluded from git.
 
 ## Where the data comes from
 
 | Data | Source |
 |---|---|
 | Stream list, title, thumbnail, status, viewers | `/channel/<id>/streams` page |
-| Exact scheduled/start/end time, embeddability, chat availability | `/watch` page |
+| Exact scheduled, start and end time, views, likes, whether it can be embedded, chat | `/watch` page |
 
 Observed on real pages in December 2026:
 
 - Page data arrives either as `var ytInitialData = …` or as a `<script type="application/json">`
   tag. Both are handled.
 - A channel without a Live tab returns its Home tab. Those videos are ignored.
-- The listing's "Scheduled for …" text does not state its time zone and did not match the
-  viewer's, so exact times come only from watch pages.
+- The listing's "Scheduled for …" text does not state its time zone, so exact times come only
+  from watch pages.
+
+Times are stored and returned by the API in UTC (the trailing `Z` in `2026-12-10T10:30:34Z`).
 
 ## Limitations
 
-- **First page only.** About 30 streams per channel. Loading more uses `/youtubei/`, which
-  YouTube's `robots.txt` disallows, so it is not called. The dashboard says when more exist.
-- **Bot challenges.** YouTube may answer watch pages with "Sign in to confirm you're not a
-  bot". The app then stops requesting watch pages for 30 minutes and does not try to get
-  around it. Lists keep updating; some exact times stay unavailable.
-- **Rate limits.** HTTP 429/403, CAPTCHA or consent pages pause all requests (15 minutes,
-  doubling to 2 hours).
-- **Details fill in gradually.** At most 5 watch pages per channel refresh.
-- **Viewer counts** on cards are YouTube's rounded figures from the channel list; the stream page
-  shows the exact number. Share counts are not published by YouTube.
-- **Chat** is YouTube's own iframe; the app cannot read or store messages. Its tabs (Top chat,
-  Live chat, Split) are two copies of it. The app cannot set their mode, so on each stream you
-  choose **Live chat** in the second one. The sign-in bar is cropped out, so you cannot send
-  messages here, and a YouTube layout change could make the crop miss.
-- **Rewind** works only if the channel allows it, and as far back as YouTube keeps the stream.
-- **Autoplay** with sound is up to the browser; otherwise the video starts muted.
+**Data**
+
+- Only the first page of a channel's streams is read (about 30). Loading more uses
+  `/youtubei/`, which `robots.txt` disallows. The dashboard says when more exist.
+- Details fill in gradually: at most 5 watch pages per channel refresh.
+- Viewer counts on cards are YouTube's rounded figures; the stream page shows the exact number.
+- Share counts are not published by YouTube.
+- A change to YouTube's page layout can break parsing. The app then shows an error and keeps the
+  stored data.
+
+**Blocking**
+
+- YouTube may answer watch pages with "Sign in to confirm you're not a bot". The app stops
+  requesting watch pages for 30 minutes. Lists keep updating.
+- HTTP 429 or 403, CAPTCHA or consent pages pause all requests (15 minutes, doubling to 2 hours).
+- Server and cloud addresses are challenged more readily than home connections.
+
+**Player and chat**
+
+- Chat is YouTube's own embedded box. The app cannot read, store or send messages.
+- The app cannot choose the chat mode, so in Split view you pick **Live chat** in the second box.
+  A YouTube layout change could affect how the box is cropped.
 - Chat may stay blank on mobile browsers or when third-party cookies are blocked.
-  `app/services/chat_service.py` holds the interface for a future authorised collector.
-- **Page layout changes** on YouTube's side can break parsing. The app then shows an error and
-  keeps the cached data.
-- **Terms of service.** YouTube's terms restrict automated access without permission. Review
-  them before relying on this beyond personal experiments.
+- Rewind works only if the channel allows it.
+- Browsers may block autoplay with sound, so the video can start muted.
+- `app/services/chat_service.py` holds the interface for a future authorised chat collector.
 
-## Database
+**Legal**
 
-SQLite at `data/live.db` on the server, created on first start and ignored by git. Each install
-has its own data; copy that file to move it. It is accessed through SQLAlchemy, so a later
-PostgreSQL move means changing `database_url` in `app/config.py` (untested). Tables and any
-new optional columns are added automatically; there is no full migration tool.
+- YouTube's terms restrict automated access without permission. Giving this data to clients is a
+  bigger risk than personal use. Review the terms before relying on it.
 
-## Layout
+## Technology and project layout
+
+Python, FastAPI, Jinja2 templates, plain JavaScript and CSS, Requests, BeautifulSoup, Pydantic and
+SQLAlchemy over SQLite. No Node.js or build step.
 
 ```
 app/
-  main.py, config.py, database.py, templating.py
-  models/  schemas/  routes/  templates/  static/  utils/
-  services/  youtube_page  channel_resolver  stream_extractor  stream_classifier
-             refresh_service  queries  chat_service
-tests/
+  main.py              starts the application
+  logs.py              daily log files, kept for 3 days
+  config.py            settings
+  database.py          database connection and automatic column upgrades
+  security.py          owner password protection
+  clients.py           client management from the terminal
+  models/              database tables
+  schemas/             request and response shapes
+  routes/              pages and API endpoints
+  services/            reading YouTube pages, refreshing, queries, client keys
+  templates/  static/  the screens
+  utils/               time helpers
+developer-docs/        documents to give clients
+tests/                 automated tests
+data/                  the database (created on first start, not in git)
+logs/                  last 3 days of logs (not in git)
 ```
 
-Besides the routes in the brief, FastAPI's API docs are at `/docs`.
+The database is `data/live.db`; see [SETUP.md](SETUP.md#8-update-back-up-and-move) for backups.
+Logs are kept for 3 days in `logs/`.
+Moving to PostgreSQL would mean changing `database_url` in `app/config.py` and installing a
+driver; this is untested. There is no full migration tool.

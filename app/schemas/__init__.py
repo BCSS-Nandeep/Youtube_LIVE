@@ -121,6 +121,59 @@ class ApiChannel(BaseModel):
         return iso_z(value)
 
 
+class ApiChannelInfo(ApiChannel):
+    """One channel with figures from the streams held for it."""
+    subscriber_text: str | None
+    live_count: int
+    upcoming_count: int
+    ended_count: int
+
+
+class ApiAccount(BaseModel):
+    name: str
+    channels_used: int
+    max_channels: int | None  # None means no limit
+
+
+class ApiHealth(BaseModel):
+    message: str
+    client: ApiAccount | None  # only when a valid key is sent
+    status: str  # ok, degraded or down
+    database: str  # ok or error
+    youtube: str  # ok or paused
+    last_check: datetime | None
+    time: datetime
+
+    @field_serializer("last_check", "time")
+    def _times(self, value: datetime | None):
+        return iso_z(value)
+
+
+class ApiChannelCreate(BaseModel):
+    url: str = Field(min_length=1, max_length=500, description="Channel URL, @handle or UC... ID")
+
+
+class ClientCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(min_length=1, max_length=100)
+    max_channels: int = Field(default=10, ge=0, le=100, description="0 means no limit")
+
+
+class ClientUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    max_channels: int | None = Field(default=None, ge=0, le=100, description="0 means no limit")
+    active: bool | None = None
+
+
+class ClientKey(BaseModel):
+    id: int
+    name: str
+    api_key: str
+
+
 class ApiStream(BaseModel):
     video_id: str
     url: str

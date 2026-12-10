@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Request
 
+from app.routes.clients import overview
 from app.services import queries
+from app.services.api_guide import ENDPOINTS
 from app.services.stream_classifier import STATUSES
 from app.templating import templates
 from app.utils.timeutil import utcnow
@@ -41,3 +43,20 @@ def live_hub(request: Request):
 @router.get("/channels")
 def channels_page(request: Request):
     return templates.TemplateResponse(request, "channels.html", _context(request, "channels"))
+
+
+@router.get("/clients")
+def clients_page(request: Request):
+    with request.app.state.db.session() as session:
+        clients = overview(session)
+    shared = len({channel.id for _, channels in clients for channel in channels})
+    return templates.TemplateResponse(request, "clients.html",
+                                      {"page": "clients", "clients": clients, "shared": shared})
+
+
+@router.get("/developers")
+def developers_page(request: Request):
+    with request.app.state.db.session() as session:
+        clients = [client for client, _channels in overview(session)]
+    return templates.TemplateResponse(request, "developers.html", {
+        "page": "developers", "endpoints": ENDPOINTS, "clients": clients})

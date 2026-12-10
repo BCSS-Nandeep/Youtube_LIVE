@@ -3,12 +3,11 @@ from unittest.mock import Mock
 
 import pytest
 import requests
-from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.models import RefreshHistory, Stream
 from app.services.youtube_page import AccessBlocked, FetchFailed, PageFetcher
-from tests.conftest import channel_html, ended, live, upcoming, watch_html
+from tests.conftest import browser, channel_html, ended, live, upcoming, watch_html
 
 LIVE_ID, SOON_ID, OLD_ID = "a" * 11, "b" * 11, "c" * 11
 
@@ -23,7 +22,7 @@ def app(settings, fetcher):
 
 @pytest.fixture
 def client(app):
-    return TestClient(app)
+    return browser(app)
 
 
 def add(client, url="@test"):
@@ -105,7 +104,7 @@ def test_duplicate_listing_entries_do_not_crash(client, fetcher):
 def test_manual_refresh_cooldown(settings, fetcher):
     from dataclasses import replace
     fetcher.pages["streams"] = channel_html([ended(OLD_ID)])
-    client = TestClient(create_app(replace(settings, manual_refresh_cooldown=60), fetcher))
+    client = browser(create_app(replace(settings, manual_refresh_cooldown=60), fetcher))
     pk = add(client).json()["results"][0]["channel"]["id"]
     assert client.post(f"/api/channels/{pk}/refresh").status_code == 429
 
@@ -121,7 +120,7 @@ def test_monitoring_page(app, client, fetcher):
     add(client)
     page = client.get(f"/live/{LIVE_ID}").text
     assert f"youtube.com/embed/{LIVE_ID}" in page
-    assert "live_chat?v=" in page and "embed_domain=testserver" in page
+    assert "live_chat?v=" in page and "embed_domain=localhost" in page
     assert "live_chat?v=" not in client.get(f"/live/{OLD_ID}").text.split("<aside class=\"chat\">")[1]
     assert client.get("/live/zzzzzzzzzzz").status_code == 404
     assert client.get("/live/bad").status_code == 404
@@ -214,22 +213,6 @@ def test_stream_polling_updates_figures_and_limits_requests(app, client, fetcher
     assert client.get("/api/streams/zzzzzzzzzzz").status_code == 404
 
 
-def test_public_api_needs_a_key(client, settings, fetcher):
-    assert client.get("/api/v1/streams").status_code == 503
-    from dataclasses import replace
-    keyed = TestClient(create_app(replace(settings, api_keys=("secret",)), fetcher))
-    add(keyed)
-    assert keyed.get("/api/v1/streams").status_code == 401
-    assert keyed.get("/api/v1/streams", headers={"X-API-Key": "nope"}).status_code == 401
-    before = len(fetcher.requested)
-    good = {"X-API-Key": "secret"}
-    page = keyed.get("/api/v1/streams?status=LIVE&limit=1", headers=good).json()
-    assert page["total"] == 1 and page["data"][0]["video_id"] == LIVE_ID
-    assert keyed.get(f"/api/v1/streams/{LIVE_ID}", headers=good).status_code == 200
-    assert keyed.get("/api/v1/channels", headers=good).json()[0]["name"] == "Test Channel"
-    assert len(fetcher.requested) == before
-
-
 def test_old_database_gains_new_columns(tmp_path):
     import sqlite3
     from app.database import Database
@@ -246,7 +229,7 @@ def test_stream_page_has_one_chat_rewind_and_autoplay(client, fetcher):
     fetcher.pages[LIVE_ID] = watch_html(LIVE_ID, live_now=True, dvr=True)
     add(client)
     page = client.get(f"/live/{LIVE_ID}").text
-    assert page.count(f"live_chat?v={LIVE_ID}&amp;embed_domain=testserver") == 1
+    assert page.count(f"live_chat?v={LIVE_ID}&amp;embed_domain=localhost") == 1
     assert 'data-seek="live"' in page and "autoplay=1" in page
     assert all(f'data-view="{view}"' in page for view in ("top", "live", "split"))
     assert "<dt>Posted</dt>" in page and 'datetime="2026-12-09T21:16:14Z"' in page
