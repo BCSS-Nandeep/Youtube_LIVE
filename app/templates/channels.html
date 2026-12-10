@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Channels{% endblock %}
+{% block heading %}Channels{% endblock %}
+{% block status %}{% include "_status.html" %}{% endblock %}
+{% block main %}
+{% include "_add_form.html" %}
+
+<div id="channels-region" data-region>
+  {% if blocked_seconds %}
+  <div class="alert alert-error">YouTube refused automated access; refreshing is paused for about {{ blocked_seconds // 60 + 1 }} min.</div>
+  {% endif %}
+  {% if not channels %}<p class="empty">No channels yet.</p>{% endif %}
+  <ul class="channel-grid">
+    {% for c in channels %}
+    <li class="channel" data-id="{{ c.id }}" data-name="{{ c.name }}">
+      <div class="channel-head">
+        {% if c.thumbnail %}<img src="{{ c.thumbnail }}" alt="" referrerpolicy="no-referrer">{% else %}<span class="avatar"></span>{% endif %}
+        <div class="channel-title">
+          <h3>{{ c.name }}</h3>
+          <p class="muted">{% if c.last_checked %}Checked {{ ui.when(c.last_checked) }}{% else %}Not checked yet{% endif %}</p>
+        </div>
+        <button type="button" class="icon-btn" data-action="refresh" title="Refresh" aria-label="Refresh {{ c.name }}">{{ ui.icon("refresh") }}</button>
+        <button type="button" class="icon-btn danger" data-action="delete" title="Remove" aria-label="Remove {{ c.name }}">{{ ui.icon("trash") }}</button>
+      </div>
+
+      <div class="counts">
+        <a href="/live?channel={{ c.id }}" class="count count-live"><strong>{{ counts[c.id]["LIVE"] }}</strong>Live</a>
+        <a href="/?channel={{ c.id }}#upcoming" class="count count-upcoming"><strong>{{ counts[c.id]["UPCOMING"] }}</strong>Upcoming</a>
+        <a href="/?channel={{ c.id }}#ended" class="count"><strong>{{ counts[c.id]["ENDED"] }}</strong>Ended</a>
+      </div>
+
+      {% if c.last_message %}<p class="note note-{{ c.last_status }}">{{ c.last_message }}</p>{% endif %}
+
+      <div class="channel-foot">
+        <a href="{{ c.url }}" target="_blank" rel="noopener">Open on YouTube {{ ui.icon("external") }}</a>
+        <details>
+          <summary>Details</summary>
+          <dl class="info">
+            <dt>Channel ID</dt><dd><code>{{ c.channel_id }}</code></dd>
+            <dt>Added</dt><dd>{{ ui.when(c.date_added) }}</dd>
+            <dt>Status</dt><dd>{{ "Active" if c.active else "Inactive" }}</dd>
+            {% if c.has_more %}<dt>History</dt><dd>Only the latest streams are loaded.</dd>{% endif %}
+          </dl>
+        </details>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

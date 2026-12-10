@@ -1,0 +1,32 @@
+{% import "_macros.html" as ui %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · LIVE</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <aside class="sidebar">
+    <a class="brand" href="/">{{ ui.icon("radio") }} <span>LIVE</span></a>
+    <nav>
+      <a href="/" class="{{ 'active' if page == 'dashboard' }}">{{ ui.icon("dashboard") }} <span class="nav-label">Dashboard</span></a>
+      <a href="/live" class="{{ 'active' if page == 'live' }}">{{ ui.icon("radio") }} <span class="nav-label">Live Now</span>
+        <span id="nav-live" data-region class="nav-count">{% if nav_live %}<b>{{ nav_live }}</b>{% endif %}</span></a>
+      <a href="/channels" class="{{ 'active' if page == 'channels' }}">{{ ui.icon("channels") }} <span class="nav-label">Channels</span></a>
+    </nav>
+  </aside>
+  <div class="content">
+    {% block topbar %}
+    <header class="topbar">
+      <h1>{% block heading %}Dashboard{% endblock %}</h1>
+      <div class="refresh-status">{% block status %}{% endblock %}</div>
+    </header>
+    {% endblock %}
+    <main>{% block main %}{% endblock %}</main>
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+</body>
+</html>

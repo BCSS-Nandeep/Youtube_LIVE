@@ -1,0 +1,10 @@
+{% import "_macros.html" as ui %}
+<form id="add-form" class="add">
+  <div class="add-row">
+    <input type="text" id="urls" name="urls" required autocomplete="off" spellcheck="false"
+           aria-label="Channel name or link" placeholder="Add a channel: paste its link or type its name">
+    <button class="btn btn-primary" type="submit">{{ ui.icon("plus") }} Add</button>
+    <span class="spinner" hidden></span>
+  </div>
+  <ul id="add-results" class="results"></ul>
+</form>

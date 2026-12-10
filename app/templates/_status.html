@@ -1,0 +1,10 @@
+{% import "_macros.html" as ui %}
+<div id="status-region" data-region>
+  <span class="muted">Last refresh:
+    {% if stats.last_refresh %}{{ ui.when(stats.last_refresh) }}{% else %}never{% endif %}
+  </span>
+  <span class="muted hide-small">
+    {% if background_refresh %}auto every {{ refresh_interval // 60 }} min{% else %}auto refresh off{% endif %}
+  </span>
+</div>
+<button class="btn" id="refresh-all" type="button">{{ ui.icon("refresh") }} <span>Refresh now</span></button>

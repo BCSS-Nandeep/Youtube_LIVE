@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}{{ stream.title }}{% endblock %}
+{% block body_class %}watching{% endblock %}
+{% block topbar %}{% endblock %}
+{% block main %}
+{% set watch_url = "https://www.youtube.com/watch?v=" ~ stream.video_id %}
+<div class="monitor{{ ' vertical' if stream.is_vertical }}" data-watch="{{ stream.video_id }}" data-status="{{ stream.status }}">
+  <div class="stage">
+    <header class="stream-head">
+      <a class="back" href="/live" data-back aria-label="Back" title="Back">{{ ui.icon("back") }}</a>
+      {% if stream.channel.thumbnail %}<img src="{{ stream.channel.thumbnail }}" alt="" referrerpolicy="no-referrer">{% endif %}
+      <div class="stream-title">
+        <h2 title="{{ stream.title }}">{{ stream.title }}</h2>
+        <p class="muted">{{ stream.channel.name }} <span data-field="subscriber_text">{{ "· " ~ stream.subscriber_text if stream.subscriber_text else "" }}</span></p>
+      </div>
+      <details class="popup share" data-url="{{ watch_url }}" data-title="{{ stream.title }}">
+        <summary class="btn">{{ ui.icon("share") }} <span class="hide-small">Share</span></summary>
+        <div class="popup-menu">
+          <button type="button" data-share="copy">Copy link</button>
+          <a href="https://wa.me/?text={{ (stream.title ~ ' ' ~ watch_url) | urlencode }}" target="_blank" rel="noopener">WhatsApp</a>
+          <a href="https://t.me/share/url?url={{ watch_url | urlencode }}&amp;text={{ stream.title | urlencode }}" target="_blank" rel="noopener">Telegram</a>
+          <a href="https://twitter.com/intent/tweet?url={{ watch_url | urlencode }}&amp;text={{ stream.title | urlencode }}" target="_blank" rel="noopener">X</a>
+          <a href="https://www.facebook.com/sharer/sharer.php?u={{ watch_url | urlencode }}" target="_blank" rel="noopener">Facebook</a>
+          <a href="{{ watch_url }}" target="_blank" rel="noopener">Open on YouTube</a>
+        </div>
+      </details>
+      <details class="popup">
+        <summary class="btn" title="Details" aria-label="Details">{{ ui.icon("info") }}</summary>
+        <div class="popup-menu wide">
+          <dl class="info">
+            <dt>Start time</dt>
+            <dd>{% if stream.actual_start %}{{ ui.when(stream.actual_start) }}{% else %}Not available{% endif %}</dd>
+            <dt>Posted</dt>
+            <dd>{% if stream.published_at %}{{ ui.when(stream.published_at) }}{% else %}Not available{% endif %}</dd>
+            {% if stream.status == "LIVE" and stream.dvr_enabled is sameas false %}
+            <dt>Rewind</dt><dd>Turned off by this channel</dd>
+            {% endif %}
+            <dt>Video ID</dt><dd><code>{{ stream.video_id }}</code></dd>
+            <dt>Stream URL</dt><dd><a href="{{ watch_url }}" target="_blank" rel="noopener">{{ watch_url }}</a></dd>
+            <dt>Last updated</dt><dd><time data-local data-field="last_updated" datetime="{{ stream.last_updated | isoz }}">{{ stream.last_updated.strftime("%d %b %Y %H:%M") }} UTC</time></dd>
+          </dl>
+        </div>
+      </details>
+    </header>
+
+    <div class="alert alert-warn" id="stream-warning" {% if not warning %}hidden{% endif %}>{{ warning or "" }}</div>
+
+    <div class="player">
+      {% if stream.embeddable is sameas false %}
+      <div class="player-message">
+        <p>The owner has disabled playback on other websites.</p>
+        <a class="btn btn-primary" href="{{ watch_url }}" target="_blank" rel="noopener">Watch on YouTube</a>
+      </div>
+      {% else %}
+      <iframe id="player" src="https://www.youtube.com/embed/{{ stream.video_id }}?enablejsapi=1&amp;rel=0&amp;autoplay=1&amp;playsinline=1"
+              title="{{ stream.title }}" referrerpolicy="strict-origin-when-cross-origin"
+              allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
+      <div class="player-message" id="player-error" hidden>
+        <p id="player-error-text">This video cannot be played here.</p>
+        <a class="btn btn-primary" href="{{ watch_url }}" target="_blank" rel="noopener">Watch on YouTube</a>
+      </div>
+      <button type="button" class="btn btn-primary" id="unmute" hidden>Tap to unmute</button>
+      {% endif %}
+    </div>
+
+    <div class="bar">
+      <div class="stats-line">
+        <span class="badge badge-{{ stream.status | lower }} static">{{ "LIVE" if stream.status == "LIVE" else stream.status }}</span>
+        {% if stream.status == "LIVE" and stream.actual_start %}<span>{{ ui.ago(stream.actual_start) }}</span>
+        {% elif stream.status == "UPCOMING" and stream.scheduled_start %}<span>Starts {{ ui.when(stream.scheduled_start) }}</span>
+        {% elif stream.status == "ENDED" and stream.ended_at %}<span>Ended {{ ui.when(stream.ended_at) }}</span>{% endif %}
+        {% if stream.status in ("LIVE", "UPCOMING") %}
+        <span><strong data-field="viewer_text">{{ stream.viewer_text.split(" ")[0] if stream.viewer_text else "–" }}</strong> {{ "waiting" if stream.status == "UPCOMING" else "watching" }}</span>
+        {% endif %}
+        <span><strong data-field="like_count">{{ "{:,}".format(stream.like_count) if stream.like_count is not none else ("Hidden" if stream.details_checked_at else "–") }}</strong> likes</span>
+        <span><strong data-field="view_count">{{ "{:,}".format(stream.view_count) if stream.view_count is not none else "–" }}</strong> views</span>
+      </div>
+      {% if stream.embeddable is not sameas false and stream.status == "LIVE" and stream.dvr_enabled is not sameas false %}
+      <div class="seek" role="group" aria-label="Rewind">
+        <button type="button" data-seek="-1800" title="Back 30 minutes">−30m</button>
+        <button type="button" data-seek="-300" title="Back 5 minutes">−5m</button>
+        <button type="button" data-seek="-60" title="Back 1 minute">−1m</button>
+        <button type="button" data-seek="-10" title="Back 10 seconds">−10s</button>
+        <button type="button" data-seek="10" title="Forward 10 seconds">+10s</button>
+        <button type="button" class="go-live" data-seek="live">● Live</button>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <aside class="chat">
+    {% if chat_url %}
+    <div class="chat-tabs">
+      <div class="tabs" role="tablist" aria-label="Chat view">
+        <button type="button" role="tab" data-view="top" aria-selected="true">Top chat</button>
+        <button type="button" role="tab" data-view="live" aria-selected="false">Live chat</button>
+        <button type="button" role="tab" data-view="split" aria-selected="false">Split</button>
+      </div>
+    </div>
+    <div class="chat-boxes">
+      <section class="chat-box top">
+        <div class="frame"><iframe src="{{ chat_url }}" title="YouTube top chat" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+      </section>
+      <section class="chat-box live needs-setup">
+        <div class="setup">
+          <span>First time: choose <b>Live chat</b> in the menu below.</span>
+          <button type="button" class="btn" data-setup-done>Done</button>
+        </div>
+        <div class="frame"><iframe title="YouTube live chat" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+      </section>
+    </div>
+    {% else %}
+    <p class="empty">{{ chat_reason }}</p>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

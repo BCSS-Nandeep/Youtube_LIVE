@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block title %}Live Now{% endblock %}
+{% block heading %}Live Now{% endblock %}
+{% block status %}{% include "_status.html" %}{% endblock %}
+{% block main %}
+<div class="toolbar">
+  <input type="search" id="search" class="grow" placeholder="Search live streams" aria-label="Search streams">
+  <select id="channel-filter" aria-label="Filter by channel">
+    <option value="">All channels</option>
+    {% for c in channels %}<option value="{{ c.id }}">{{ c.name }} ({{ counts[c.id]["LIVE"] }})</option>{% endfor %}
+  </select>
+</div>
+<div id="streams-region" data-region>
+  <section data-panel="live" data-count="{{ groups['LIVE'] | length }}">
+    <div class="stream-grid">
+      {% for s in groups["LIVE"] %}{{ ui.stream_card(s) }}{% endfor %}
+    </div>
+    <p class="empty" {% if groups["LIVE"] %}hidden{% endif %}>
+      {% if channels %}No streams are live right now.{% else %}No channels yet. <a href="/channels">Add a channel</a> to start.{% endif %}
+    </p>
+  </section>
+</div>
+{% endblock %}

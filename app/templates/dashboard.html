@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block status %}{% include "_status.html" %}{% endblock %}
+{% block main %}
+{% include "_add_form.html" %}
+<div id="stats-region" data-region>
+  <section class="stats">
+    <div class="stat"><span>Total channels</span><strong>{{ stats.channels }}</strong></div>
+    <div class="stat stat-live"><span>Live now</span><strong>{{ stats.live }}</strong></div>
+    <div class="stat stat-upcoming"><span>Upcoming</span><strong>{{ stats.upcoming }}</strong></div>
+    <div class="stat"><span>Ended, last 7 days</span><strong>{{ stats.recently_ended }}</strong></div>
+  </section>
+
+  {% if blocked_seconds %}
+  <div class="alert alert-error">YouTube refused automated access, so refreshing is paused for about {{ blocked_seconds // 60 + 1 }} min. Showing cached results.</div>
+  {% endif %}
+  {% for c in stats.errors %}
+  <div class="alert {{ 'alert-error' if c.last_status == 'error' else 'alert-warn' }}"><strong>{{ c.name }}:</strong> {{ c.last_message }}</div>
+  {% endfor %}
+</div>
+
+<div class="toolbar">
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-tab="live">Live Now</button>
+    <button type="button" role="tab" data-tab="upcoming">Upcoming</button>
+    <button type="button" role="tab" data-tab="ended">Ended</button>
+    <button type="button" role="tab" data-tab="unknown">Unknown</button>
+  </div>
+  <input type="search" id="search" placeholder="Search title or channel" aria-label="Search streams">
+  <select id="channel-filter" aria-label="Filter by channel">
+    <option value="">All channels</option>
+    {% for c in channels %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
+  </select>
+</div>
+
+<div id="streams-region" data-region>
+  {% for key, empty in [("LIVE", "No streams are live right now."),
+                        ("UPCOMING", "No upcoming streams found."),
+                        ("ENDED", "No ended streams found."),
+                        ("UNKNOWN", "Nothing with an undetermined status.")] %}
+  <section data-panel="{{ key | lower }}" data-count="{{ groups[key] | length }}" role="tabpanel">
+    <div class="stream-list">
+      {% for s in groups[key] %}{{ ui.stream_card(s) }}{% endfor %}
+    </div>
+    <p class="empty" {% if groups[key] %}hidden{% endif %} data-default="{{ empty }}">
+      {% if channels %}{{ empty }}{% else %}No channels yet. Add one above to start monitoring.{% endif %}
+    </p>
+    {% if key == "ENDED" and stats.truncated %}<p class="muted footnote">Showing recent streams only.</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
